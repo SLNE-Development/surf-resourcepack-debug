@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.slne.surf"
-version = "1.0.0"
+version = "1.1.0"
 
 val minecraftVersion = providers.gradleProperty("mc").getOrElse("26.3")
 

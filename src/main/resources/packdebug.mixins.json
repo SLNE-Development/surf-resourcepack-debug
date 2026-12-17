@@ -3,6 +3,10 @@
   "package": "dev.slne.surf.packdebug.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ImageMixin",
+    "BitmapMixin",
+    "GlyphMixin",
+    "UploadMixin",
     "CompileMixin",
     "FrameMixin",
     "LinkMixin",

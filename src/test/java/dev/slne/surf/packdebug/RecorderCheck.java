@@ -87,6 +87,68 @@ final class RecorderCheck {
         assertFalse(recorder.active());
     }
 
+    @Test
+    void shortFrameGapAppearsWithoutAFullThreadDump() throws IOException {
+        var recorder = newRecorder();
+        recorder.begin(1, "server");
+        recorder.frame();
+        millis = 99;
+        recorder.frame();
+        millis = 240;
+        recorder.frame();
+        recorder.flush(new ReportArchive(directory));
+        var log = readZip();
+        assertTrue(log.contains("#1 frameGapMs=141"));
+        assertFalse(log.contains("frameGapMs=99"));
+        assertFalse(log.contains("THREAD SNAPSHOT"));
+    }
+
+    @Test
+    void taskIncludesInlineCompletionButExcludesQueueDelay() {
+        var reports = new java.util.ArrayList<String>();
+        var profile = new ReloadProfile(3, reports::add, () -> millis * 1000);
+        var queue = new java.util.ArrayDeque<Runnable>();
+        profile.executor("models.apply", queue::add).execute(() -> {
+            millis = 90;
+            profile.finish();
+            assertTrue(reports.isEmpty());
+            millis = 100;
+        });
+        millis = 40;
+        queue.remove().run();
+        assertEquals(java.util.List.of("#3 timing models.apply calls=1 totalUs=60 maxUs=60 "
+                + "spanUs=60 firstUs=40 maxQueueUs=40"), reports);
+    }
+
+    @Test
+    void overlappingCallsHaveSeparateTotalAndSpan() {
+        var reports = new java.util.ArrayList<String>();
+        var profile = new ReloadProfile(4, reports::add, () -> millis * 1000);
+        var first = profile.time("decode");
+        millis = 5;
+        var second = profile.time("decode");
+        millis = 10;
+        first.close();
+        millis = 15;
+        second.close();
+        profile.finish();
+        assertTrue(reports.getFirst().contains("calls=2 totalUs=20 maxUs=10 spanUs=15"));
+    }
+
+    @Test
+    void failedTaskKeepsItsExceptionAndTiming() {
+        var reports = new java.util.ArrayList<String>();
+        var profile = new ReloadProfile(5, reports::add, () -> millis * 1000);
+        var executor = profile.executor("prepare", Runnable::run);
+        var failure = new IllegalStateException();
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> executor.execute(() -> {
+            millis = 123;
+            throw failure;
+        })));
+        profile.finish();
+        assertTrue(reports.getFirst().contains("prepare calls=1 totalUs=123"));
+    }
+
     private String readZip() throws IOException {
         try (var files = Files.list(directory)) {
             var path = files.filter(p -> p.toString().endsWith(".zip")).findFirst().orElseThrow();

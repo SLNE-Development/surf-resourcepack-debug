@@ -42,6 +42,8 @@ final class Recorder implements Runnable {
         volatile Supplier<Float> progress;
         volatile long finished = -1;
         long lastDump;
+        long lastRenderSample;
+        int renderSamples;
         int dumps;
 
         Watch(int id, long since) {
@@ -90,7 +92,12 @@ final class Recorder implements Runnable {
 
     void frame() {
         renderId = Thread.currentThread().threadId();
-        lastFrame = elapsedMs();
+        long now = elapsedMs();
+        long previous = lastFrame;
+        lastFrame = now;
+        Watch w = watch;
+        if (w != null && previous >= w.since && now - previous >= 100 && w.active(now, previous))
+            event("#" + w.id + " frameGapMs=" + (now - previous));
     }
 
     void event(String message) {
@@ -127,6 +134,16 @@ final class Recorder implements Runnable {
     boolean active() {
         Watch w = watch;
         return !stopped && w != null && w.active(elapsedMs(), lastFrame);
+    }
+
+    private void sampleRender(long now) {
+        Watch w = watch;
+        long gap = now - lastFrame;
+        if (w == null || renderId <= 0 || gap < 250 || w.renderSamples >= 20 ||
+                now - w.lastRenderSample < 250 || !w.active(now, lastFrame)) return;
+        w.lastRenderSample = now;
+        w.renderSamples++;
+        ThreadSnapshot.render(renderId, trace -> event("#" + w.id + " frameAgeMs=" + gap + " " + trace));
     }
 
     void sample() {
@@ -166,6 +183,7 @@ final class Recorder implements Runnable {
             long nextSample = 0;
             while (!archive.full()) {
                 long now = elapsedMs();
+                sampleRender(now);
                 if (now >= nextSample) {
                     nextSample = now + SAMPLE_INTERVAL_MS;
                     sample();

@@ -12,7 +12,24 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class PackDebug implements ClientModInitializer {
     private static volatile Recorder recorder;
     private static final AtomicInteger sequence = new AtomicInteger();
-    private static final ThreadLocal<Long> start = new ThreadLocal<>();
+    private static final ThreadLocal<Compilation> start = new ThreadLocal<>();
+    private record Compilation(long started, Timer timer) {}
+    private static final java.util.concurrent.atomic.AtomicReference<ReloadProfile> current =
+            new java.util.concurrent.atomic.AtomicReference<>();
+
+    public interface Timer extends AutoCloseable {
+        @Override void close();
+    }
+
+    public static Timer time(String name) {
+        var profile = current.get();
+        return profile == null ? () -> {} : profile.time(name);
+    }
+
+    public static java.util.concurrent.Executor timedExecutor(String name, java.util.concurrent.Executor delegate) {
+        var profile = current.get();
+        return profile == null ? delegate : profile.executor(name, delegate);
+    }
 
     @Override public void onInitializeClient() {
         var loader = FabricLoader.getInstance();
@@ -60,7 +77,9 @@ public final class PackDebug implements ClientModInitializer {
     public static void begin(int count, long serverCount) {
         var r = recorder;
         if (r == null) return;
-        r.begin(sequence.incrementAndGet(), "reload packs=" + count + " server=" + serverCount);
+        int id = sequence.incrementAndGet();
+        current.set(new ReloadProfile(id, r::event, System::nanoTime));
+        r.begin(id, "reload packs=" + count + " server=" + serverCount);
         try {
             var device = RenderSystem.tryGetDevice();
             if (device != null) {
@@ -75,9 +94,15 @@ public final class PackDebug implements ClientModInitializer {
     public static void track(ReloadInstance instance) {
         var r = recorder;
         if (r == null) return;
-        var id = sequence.get();
+        var profile = current.get();
+        if (profile == null) return;
+        int id = profile.id;
         r.progress(id, instance::getActualProgress);
-        instance.done().whenComplete((result, error) -> r.end(id, error));
+        instance.done().whenComplete((result, error) -> {
+            current.compareAndSet(profile, null);
+            r.end(id, error);
+            profile.finish();
+        });
     }
 
     public static void stage(String name, CompletableFuture<?> future) {
@@ -93,15 +118,17 @@ public final class PackDebug implements ClientModInitializer {
     public static void compiling(String action, String label) {
         var r = recorder;
         if (r == null || !r.active()) return;
-        start.set(System.nanoTime());
+        String metric = action.startsWith("GL compile") ? "GL.compile" : action.replace(' ', '.');
+        start.set(new Compilation(System.nanoTime(), time(metric)));
         r.event("thread=" + Thread.currentThread().threadId() + " " + action + " "
                 + (label != null && label.matches("[a-zA-Z0-9_./:-]{1,140}") ? label : "(custom)"));
     }
 
     public static void compiled() {
-        Long t = start.get();
-        if (t == null) return;
+        var compilation = start.get();
+        if (compilation == null) return;
+        compilation.timer.close();
         start.remove();
-        recorder.event("thread=" + Thread.currentThread().threadId() + " returned " + (System.nanoTime() - t) / 1000 + "us");
+        recorder.event("thread=" + Thread.currentThread().threadId() + " returned " + (System.nanoTime() - compilation.started) / 1000 + "us");
     }
 }
