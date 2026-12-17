@@ -184,6 +184,7 @@ final class Recorder implements Runnable {
             while (!archive.full()) {
                 long now = elapsedMs();
                 sampleRender(now);
+                PackDebug.sampleFontTasks();
                 if (now >= nextSample) {
                     nextSample = now + SAMPLE_INTERVAL_MS;
                     sample();

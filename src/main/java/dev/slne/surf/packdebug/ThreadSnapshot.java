@@ -11,6 +11,12 @@ final class ThreadSnapshot {
 
     private ThreadSnapshot() {}
 
+    static void worker(long threadId, Consumer<String> output) {
+        var bean = ManagementFactory.getThreadMXBean();
+        var info = bean.getThreadInfo(threadId, MAX_DEPTH);
+        if (info != null) output.accept(format(bean, info, false));
+    }
+
     static void render(long renderId, Consumer<String> output) {
         var bean = ManagementFactory.getThreadMXBean();
         var info = bean.getThreadInfo(renderId, 16);

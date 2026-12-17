@@ -13,7 +13,7 @@ abstract class BitmapMixin {
     @WrapMethod(method = "load")
     private GlyphProvider surfBitmap(ResourceManager resources,
             Operation<GlyphProvider> original) {
-        try (var timer = PackDebug.time("font.bitmapLoad")) {
+        try (var timer = PackDebug.fontPhase("font.bitmapLoad", "texture=" + ((Definition) (Object) this).file())) {
             return original.call(resources);
         }
     }

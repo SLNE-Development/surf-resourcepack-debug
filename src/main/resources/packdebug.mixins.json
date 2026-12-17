@@ -5,6 +5,7 @@
   "client": [
     "ImageMixin",
     "BitmapMixin",
+    "FontManagerMixin",
     "GlyphMixin",
     "UploadMixin",
     "CompileMixin",

@@ -26,6 +26,22 @@ public final class PackDebug implements ClientModInitializer {
         return profile == null ? () -> {} : profile.time(name);
     }
 
+    static void sampleFontTasks() {
+        var profile = current.get();
+        if (profile != null) profile.fonts.sample();
+    }
+
+    public static Timer fontPhase(String name, String detail) {
+        var profile = current.get();
+        if (profile == null) return () -> {};
+        var phase = profile.fonts.phase(name, detail);
+        var timer = profile.time(name);
+        return () -> {
+            phase.close();
+            timer.close();
+        };
+    }
+
     public static java.util.concurrent.Executor timedExecutor(String name, java.util.concurrent.Executor delegate) {
         var profile = current.get();
         return profile == null ? delegate : profile.executor(name, delegate);

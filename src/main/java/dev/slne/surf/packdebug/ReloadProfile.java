@@ -13,6 +13,7 @@ final class ReloadProfile {
     private final Consumer<String> output;
     private final LongSupplier clock;
     private final long origin;
+    final FontTasks fonts;
     private final ConcurrentHashMap<String, Metric> metrics = new ConcurrentHashMap<>();
     // Completion can run inline inside the last apply task, before its timer closes.
     private final AtomicInteger running = new AtomicInteger(1);
@@ -22,6 +23,7 @@ final class ReloadProfile {
         this.output = output;
         this.clock = clock;
         origin = clock.getAsLong();
+        fonts = new FontTasks(id, () -> clock.getAsLong() - origin, output);
     }
 
     private static final class Metric {
@@ -47,15 +49,19 @@ final class ReloadProfile {
     }
 
     Executor executor(String name, Executor delegate) {
+        boolean fontPreparation = name.equals("FontManager.prepare");
         return task -> {
             long queued = clock.getAsLong() - origin;
             delegate.execute(() -> {
                 running.incrementAndGet();
                 long start = clock.getAsLong() - origin;
+                var fontTask = fontPreparation ? fonts.begin(queued, start) : null;
                 try {
                     task.run();
                 } finally {
-                    record(name, queued, start);
+                    long end = clock.getAsLong() - origin;
+                    if (fontTask != null) fontTask.accept(end);
+                    record(name, queued, start, end);
                     finish();
                 }
             });
@@ -64,16 +70,16 @@ final class ReloadProfile {
 
     PackDebug.Timer time(String name) {
         long start = clock.getAsLong() - origin;
-        return () -> record(name, start, start);
+        return () -> record(name, start, start, clock.getAsLong() - origin);
     }
 
-    private void record(String name, long queued, long start) {
-        long end = clock.getAsLong() - origin;
+    private void record(String name, long queued, long start, long end) {
         metrics.computeIfAbsent(name, ignored -> new Metric()).add(queued, start, end);
     }
 
     void finish() {
         if (running.decrementAndGet() == 0) {
+            fonts.report();
             metrics.forEach((name, metric) -> output.accept("#" + id + " timing " + name + metric.summary()));
         }
     }
