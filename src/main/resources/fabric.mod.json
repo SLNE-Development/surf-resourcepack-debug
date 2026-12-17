@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "surf_resourcepack_debug",
+  "version": "${version}",
+  "name": "Surf Resourcepack Debug",
+  "environment": "client",
+  "license": "AGPL-3.0-only",
+  "entrypoints": { "client": ["dev.slne.surf.packdebug.PackDebug"] },
+  "mixins": ["packdebug.mixins.json"],
+  "depends": {
+    "java": ">=25",
+    "fabricloader": ">=0.19.5",
+    "minecraft": ["26.3", "26.4"]
+  }
+}

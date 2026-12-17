@@ -1,0 +1,18 @@
+{
+  "required": true,
+  "package": "dev.slne.surf.packdebug.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "CompileMixin",
+    "FrameMixin",
+    "LinkMixin",
+    "ReloadMixin",
+    "RequestMixin",
+    "StageMixin",
+    "VulkanMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
+
